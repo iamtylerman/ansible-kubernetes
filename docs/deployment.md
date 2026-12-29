@@ -5,12 +5,12 @@
 1. Review [dependencies](dependencies.md). Use a dedicated controller environment, a trusted SSH configuration and verified host keys. Confirm out-of-band access and a recovery plan for every target.
 2. From the repository root, copy the examples into a new restricted directory outside any Git work tree.
 
-```bash
-umask 077
-site=$(mktemp -d "$HOME/k8s-site.XXXXXXXX")
-cp examples/cluster.yml examples/site.yml "$site/"
-export ANSIBLE_ROLES_PATH="$PWD/roles"
-```
+   ```bash
+   umask 077
+   site=$(mktemp -d "$HOME/k8s-site.XXXXXXXX")
+   cp examples/cluster.yml examples/site.yml "$site/"
+   export ANSIBLE_ROLES_PATH="$PWD/roles"
+   ```
 
 3. Set stable hostnames matching the inventory aliases and ensure name resolution works on every node. Set one control-plane and at least one worker address. Set the LAN subnet, control-plane address, interface name, and nonoverlapping pod and service networks. The chosen interface must exist on each target. Ensure enough pod blocks for growth.
 4. Review all package versions and repository signing keys. Replace all four checksum placeholders with independently verified SHA-256 values for the exact files referenced in the roles. Use trusted upstream release material and check key fingerprints before accepting a new digest. Never bypass verification to get past a changed artifact.

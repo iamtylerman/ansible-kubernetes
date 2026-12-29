@@ -191,3 +191,18 @@ hosts.yml
 ansible.cfg
 *.local.*
 *.prod.*
+
+!/.github/
+/.github/*
+# Reviewed CI files only
+!/.github/ci/
+/.github/ci/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/ci.yml
+!/.github/dependabot.yml
+!/.github/ci/package.json
+!/.github/ci/requirements.txt
+!/.github/ci/links.py
+!/.github/ci/verify.sh
+!/.github/CI.md
