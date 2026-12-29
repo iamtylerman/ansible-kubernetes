@@ -43,6 +43,8 @@ Optional Helm phases consume operator-reviewed, local chart archives and setting
 
 ## Maintenance and contributions
 
+For the read-only Linux audit and vulnerability verification tools that complement these roles, see [devsecops-lab](https://github.com/iamtylerman/devsecops-lab).
+
 - [Hardware, software and upstream dependencies](docs/dependencies.md)
 - [Public and private change workflow](docs/synchronization.md)
 - [Security boundaries](SECURITY.md)
