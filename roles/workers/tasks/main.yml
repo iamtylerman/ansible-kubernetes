@@ -1,0 +1,39 @@
+---
+- name: Check whether worker has already joined
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: workers_worker_initialized
+- name: Generate temporary Kubernetes join command
+  ansible.builtin.command:
+    cmd: kubeadm token create --ttl 30m --print-join-command
+  delegate_to: "{{ groups['control_plane'][0] }}"
+  register: workers_kubernetes_join_command
+  when: not workers_worker_initialized.stat.exists
+  no_log: true
+  changed_when: true
+- name: Join worker to Kubernetes cluster
+  ansible.builtin.command:
+    cmd: "{{ workers_kubernetes_join_command.stdout }} --cri-socket {{ crio_socket }} --node-name {{ inventory_hostname }}"
+  when: not workers_worker_initialized.stat.exists
+  no_log: true
+  changed_when: true
+- name: Enable and start kubelet
+  ansible.builtin.systemd:
+    name: kubelet
+    enabled: true
+    state: started
+- name: Verify worker is registered with control plane
+  ansible.builtin.command:
+    cmd: kubectl --kubeconfig=/etc/kubernetes/admin.conf get node {{ inventory_hostname }}
+  delegate_to: "{{ groups['control_plane'][0] }}"
+  register: workers_worker_registration
+  until: workers_worker_registration.rc == 0
+  retries: 30
+  delay: 10
+  changed_when: false
+- name: Assign worker node role
+  ansible.builtin.command:
+    cmd: kubectl --kubeconfig=/etc/kubernetes/admin.conf label node {{ inventory_hostname }} node-role.kubernetes.io/worker= --overwrite
+  delegate_to: "{{ groups['control_plane'][0] }}"
+  register: workers_worker_label
+  changed_when: "'not labeled' not in workers_worker_label.stdout"

@@ -1,0 +1,11 @@
+---
+- name: Enforce local checks and build transient groups
+  ansible.builtin.import_playbook: authorize.yml
+
+- name: Phase 12 - Verify API nodes and system workloads
+  hosts: approved_control
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - validation

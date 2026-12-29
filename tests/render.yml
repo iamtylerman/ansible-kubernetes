@@ -1,0 +1,19 @@
+---
+- name: Parse rendered templates on the controller only
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    rendered_bootstrap: "{{ lookup('template', '../roles/control_plane/templates/kubeadm-config.yml.j2') | from_yaml_all | list }}"
+    rendered_network: "{{ lookup('template', '../roles/calico/templates/installation.yml.j2') | from_yaml }}"
+  tasks:
+    - name: Verify template contracts
+      ansible.builtin.assert:
+        that:
+          - rendered_bootstrap | length == 3
+          - rendered_bootstrap[0].localAPIEndpoint.advertiseAddress == control_plane_ip
+          - rendered_bootstrap[1].networking.podSubnet == pod_cidr
+          - rendered_bootstrap[1].networking.serviceSubnet == service_cidr
+          - rendered_bootstrap[2].cgroupDriver == 'systemd'
+          - rendered_network.spec.calicoNetwork.ipPools[0].cidr == pod_cidr
+          - rendered_network.spec.calicoNetwork.ipPools[0].encapsulation == 'VXLAN'

@@ -1,0 +1,75 @@
+---
+- name: Enforce local checks and build transient groups
+  ansible.builtin.import_playbook: authorize.yml
+
+- name: Phase 13 - Check runtime and node services
+  hosts: approved_nodes
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Read service states
+      ansible.builtin.service_facts:
+
+    - name: Require active services before maintenance
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['crio.service'].state == 'running'
+          - ansible_facts.services['kubelet.service'].state == 'running'
+
+- name: Phase 14 - Harden the kubelet configuration
+  hosts: approved_nodes
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  serial: 1
+  roles:
+    - hardening
+
+- name: Phase 15 - Refresh metadata and simulate updates
+  hosts: approved_nodes
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  serial: 1
+  roles:
+    - maintenance
+
+- name: Phase 16 - Check package holds
+  hosts: approved_nodes
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Inspect held packages
+      ansible.builtin.command: apt-mark showhold
+      changed_when: false
+      register: held_packages
+
+    - name: Verify the required pins
+      ansible.builtin.assert:
+        that:
+          - "['kubelet', 'kubeadm', 'kubectl', 'cri-o', 'cri-tools'] | difference(held_packages.stdout_lines) | length == 0"
+
+- name: Phase 17 - Detect pending reboots
+  hosts: approved_nodes
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Check the distribution reboot marker
+      ansible.builtin.stat:
+        path: /run/reboot-required
+      register: reboot_marker
+
+    - name: Report the result without restarting
+      ansible.builtin.debug:
+        msg: "Reboot requested by OS: {{ reboot_marker.stat.exists }}"
+
+- name: Phase 18 - Verify post-maintenance health
+  hosts: approved_control
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - validation

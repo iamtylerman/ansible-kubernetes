@@ -1,0 +1,66 @@
+---
+- name: Verify operating system and architecture
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == expected_os
+      - ansible_facts['distribution_version'] == expected_os_version
+      - ansible_facts['architecture'] == expected_architecture
+      - cluster_interface in ansible_facts.interfaces
+      - ansible_host in ansible_facts.all_ipv4_addresses
+    fail_msg: Unsupported operating system or architecture
+- name: Update APT package cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+- name: Install required packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      - iptables
+      - iproute2
+      - conntrack
+      - socat
+      - ethtool
+      - python3-apt
+    state: present
+- name: Disable active swap
+  ansible.builtin.command: swapoff -a
+  when:
+    - disable_swap | bool
+    - ansible_facts['swaptotal_mb'] | int > 0
+  changed_when: true
+- name: Disable persistent swap
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: ^([^#\n]+\s+swap\s+.*)$
+    replace: "# \\1"
+    backup: true
+  when: disable_swap | bool
+- name: Configure persistent kernel modules
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/kubernetes.conf
+    content: "overlay\nbr_netfilter\n"
+    owner: root
+    group: root
+    mode: "0644"
+- name: Load required kernel modules
+  ansible.builtin.command: modprobe {{ item }}
+  loop:
+    - overlay
+    - br_netfilter
+  changed_when: false
+- name: Configure Kubernetes sysctl settings
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-kubernetes.conf
+    content: "net.bridge.bridge-nf-call-iptables = 1\nnet.bridge.bridge-nf-call-ip6tables = 1\nnet.ipv4.ip_forward = 1\n"
+    owner: root
+    group: root
+    mode: "0644"
+- name: Apply sysctl settings
+  ansible.builtin.command: sysctl -p /etc/sysctl.d/99-kubernetes.conf
+  changed_when: false
+- name: Enable time synchronization
+  ansible.builtin.command: timedatectl set-ntp true
+  changed_when: false

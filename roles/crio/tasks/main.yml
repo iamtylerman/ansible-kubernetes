@@ -1,0 +1,94 @@
+---
+- name: Create APT keyring directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+- name: Download CRI-O repository signing key
+  ansible.builtin.get_url:
+    url: https://download.opensuse.org/repositories/isv:/cri-o:/stable:/v{{ crio_minor_version }}/deb/Release.key
+    dest: /etc/apt/keyrings/crio.asc
+    mode: "0644"
+    checksum: sha256:{{ crio_key_sha256 }}
+- name: Configure CRI-O APT repository
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/cri-o.list
+    content: "deb [signed-by=/etc/apt/keyrings/crio.asc] https://download.opensuse.org/repositories/isv:/cri-o:/stable:/v{{ crio_minor_version }}/deb/ /\n"
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+- name: Refresh CRI-O APT package cache
+  ansible.builtin.apt:
+    update_cache: true
+- name: Install CRI-O
+  ansible.builtin.apt:
+    name: cri-o={{ crio_package_version }}
+    state: present
+- name: Create CRI-O configuration directory
+  ansible.builtin.file:
+    path: /etc/crio/crio.conf.d
+    state: directory
+    mode: "0755"
+- name: Configure CRI-O cgroup manager
+  ansible.builtin.copy:
+    dest: /etc/crio/crio.conf.d/99-kubernetes.conf
+    content: '[crio.runtime]
+
+      cgroup_manager = "systemd"
+
+      '
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart CRI-O
+- name: Configure CRI-O sandbox image
+  ansible.builtin.copy:
+    dest: /etc/crio/crio.conf.d/99-z-pause-image.conf
+    content: '[crio.image]
+
+      pause_image = "{{ crio_pause_image }}"
+
+      '
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart CRI-O
+- name: Check for default CRI-O bridge configuration
+  ansible.builtin.stat:
+    path: /etc/cni/net.d/10-crio-bridge.conflist
+  register: crio_bridge
+- name: Disable default CRI-O bridge configuration
+  ansible.builtin.command:
+    cmd: mv /etc/cni/net.d/10-crio-bridge.conflist /etc/cni/net.d/10-crio-bridge.conflist.disabled
+    creates: /etc/cni/net.d/10-crio-bridge.conflist.disabled
+  when: crio_bridge.stat.exists
+  notify: Restart CRI-O
+  changed_when: true
+- name: Enable and start CRI-O
+  ansible.builtin.systemd:
+    name: crio
+    enabled: true
+    state: started
+    daemon_reload: true
+- name: Hold CRI-O package version
+  ansible.builtin.dpkg_selections:
+    name: cri-o
+    selection: hold
+  when: hold_crio_package | bool
+- name: Apply pending CRI-O configuration changes
+  ansible.builtin.meta: flush_handlers
+- name: Verify CRI-O version
+  ansible.builtin.command: crio --version
+  register: crio_installed_version
+  changed_when: false
+- name: Validate installed CRI-O version
+  ansible.builtin.assert:
+    that:
+      - ('crio version ' ~ crio_version) in crio_installed_version.stdout
+    fail_msg: Incorrect CRI-O version installed
+- name: Verify CRI-O socket exists
+  ansible.builtin.wait_for:
+    path: /var/run/crio/crio.sock
+    state: present
+    timeout: 60

@@ -1,0 +1,26 @@
+---
+- name: Validate local inventory
+  ansible.builtin.import_playbook: preflight.yml
+
+- name: Require an explicitly enabled external inventory
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags: [always]
+  tasks:
+    - name: Reject examples and partial execution
+      ansible.builtin.assert:
+        that:
+          - site_enabled | default(false) | bool
+          - ansible_limit is not defined
+          - not ansible_check_mode
+        fail_msg: Use preflight.yml for local review. Remote runs require a complete site and site_enabled.
+
+    - name: Create transient target groups after all local checks pass
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups:
+          - approved_nodes
+          - "{{ 'approved_control' if item in groups.control_plane else 'approved_workers' }}"
+      loop: "{{ groups.kubernetes }}"
+      changed_when: false

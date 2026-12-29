@@ -1,0 +1,18 @@
+---
+- name: Refresh APT metadata without upgrading packages
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Simulate a conservative package upgrade
+  ansible.builtin.apt:
+    upgrade: safe
+    force_apt_get: true
+    fail_on_autoremove: true
+  check_mode: true
+  register: maintenance_preview
+  no_log: true
+
+- name: Report whether updates are available
+  ansible.builtin.debug:
+    msg: "Simulated upgrade would change packages: {{ maintenance_preview.changed }}"

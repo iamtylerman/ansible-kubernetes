@@ -1,0 +1,44 @@
+---
+- name: Check site inputs locally before any target connection
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  become: false
+  tags: [always]
+  tasks:
+    - name: Check local execution and single control plane
+      ansible.builtin.assert:
+        that:
+          - ansible_connection == 'local'
+          - "'approved_nodes' not in groups"
+          - "'approved_control' not in groups"
+          - "'approved_workers' not in groups"
+          - groups.control_plane | length == 1
+          - groups.workers | length > 0
+          - groups.control_plane | intersect(groups.workers) | length == 0
+          - groups.kubernetes | sort == (groups.control_plane + groups.workers) | sort
+          - hostvars[groups.control_plane[0]].ansible_host == control_plane_ip
+          - crio_minor_version == kubernetes_minor_version
+          - kubernetes_version.startswith(kubernetes_minor_version ~ '.')
+          - crio_version.startswith(crio_minor_version ~ '.')
+          - kubernetes_package_version.startswith(kubernetes_version ~ '-')
+          - crio_package_version.startswith(crio_version ~ '-')
+          - cluster_interface is match('^[a-zA-Z0-9_-]+$')
+          - site_enabled is boolean
+    - name: Validate host addresses and disjoint networks
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "{{ playbook_dir }}/../tests/network.py"
+        stdin: >-
+          {{ {'networks': [cluster_lan_cidr, pod_cidr, service_cidr],
+              'nodes': groups.kubernetes | map('extract', hostvars, 'ansible_host') | list,
+              'live': site_enabled} | to_json }}
+      check_mode: false
+      changed_when: false
+    - name: Require verified checksums for a real installation
+      ansible.builtin.assert:
+        that:
+          - item is match('^[0-9a-f]{64}$')
+      loop: "{{ [crio_key_sha256, kubernetes_key_sha256, calico_crds_sha256, calico_operator_sha256] }}"
+      when: site_enabled

@@ -1,0 +1,6 @@
+---
+- name: Install reviewed local Helm charts
+  ansible.builtin.include_tasks: release.yml
+  loop: "{{ platform_charts.get(addons_layer, []) }}"
+  loop_control:
+    loop_var: addons_release

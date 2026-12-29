@@ -1,0 +1,13 @@
+ansible-kubernetes
+Copyright 2026 iamtylerman
+
+This edition adapts the author's bare-metal Ansible workflows for use with
+synthetic inventories. The MIT license applies to original material here.
+
+External software is obtained separately. Kubernetes (including kubeadm),
+CRI-O, Calico, Helm, MetalLB, Traefik, cert-manager and Rancher are projects
+of their respective maintainers. Ansible is maintained by the Ansible
+project. Their names identify integrations and imply no endorsement.
+No system packages, Helm archives, vendor manifests, cluster images,
+third-party Git histories or TrivyHub source bundles are distributed here.
+See docs/dependencies.md for upstream sources and verification steps.

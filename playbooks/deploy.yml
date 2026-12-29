@@ -1,0 +1,105 @@
+---
+- name: Enforce local checks and build transient groups
+  ansible.builtin.import_playbook: authorize.yml
+
+- name: Phase 01 - Prepare Ubuntu hosts
+  hosts: approved_nodes
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+  roles:
+    - common
+
+- name: Phase 02 - Configure CRI-O
+  hosts: approved_nodes
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - crio
+
+- name: Phase 03 - Install pinned Kubernetes tools
+  hosts: approved_nodes
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - kubernetes
+
+- name: Phase 04 - Initialize the API
+  hosts: approved_control
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - control_plane
+
+- name: Phase 05 - Join workers one at a time
+  hosts: approved_workers
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  serial: 1
+  roles:
+    - workers
+
+- name: Phase 06 - Reconcile Calico networking
+  hosts: approved_control
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - calico
+
+- name: Phase 07 - Apply optional metallb releases
+  hosts: approved_control
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - role: addons
+      addons_layer: metallb
+
+- name: Phase 08 - Apply optional traefik releases
+  hosts: approved_control
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - role: addons
+      addons_layer: traefik
+
+- name: Phase 09 - Apply optional cert_manager releases
+  hosts: approved_control
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - role: addons
+      addons_layer: cert_manager
+
+- name: Phase 10 - Apply optional rancher releases
+  hosts: approved_control
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - role: addons
+      addons_layer: rancher
+
+- name: Phase 11 - Apply optional monitoring releases
+  hosts: approved_control
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - role: addons
+      addons_layer: monitoring
+
+- name: Phase 12 - Verify API nodes and system workloads
+  hosts: approved_control
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  roles:
+    - validation

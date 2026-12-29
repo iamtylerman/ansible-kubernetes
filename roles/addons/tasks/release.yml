@@ -1,0 +1,36 @@
+---
+- name: Inspect the operator-supplied archive on the control plane
+  ansible.builtin.stat:
+    path: "{{ addons_release.archive }}"
+    checksum_algorithm: sha256
+  register: addons_archive
+
+- name: Require a pinned chart and safe release name
+  ansible.builtin.assert:
+    that:
+      - addons_archive.stat.isreg
+      - addons_archive.stat.checksum == addons_release.sha256
+      - addons_release.name is match('^[a-z][a-z0-9-]+$')
+      - addons_release.namespace is match('^[a-z][a-z0-9-]+$')
+      - addons_release.settings.startswith('/')
+
+- name: Reconcile the release with a bounded Helm rollback window
+  ansible.builtin.command:
+    argv:
+      - helm
+      - upgrade
+      - --install
+      - "{{ addons_release.name }}"
+      - "{{ addons_release.archive }}"
+      - --namespace
+      - "{{ addons_release.namespace }}"
+      - --create-namespace
+      - --values
+      - "{{ addons_release.settings }}"
+      - --atomic
+      - --timeout
+      - 10m
+      - --kubeconfig
+      - /etc/kubernetes/admin.conf
+  no_log: true
+  changed_when: true

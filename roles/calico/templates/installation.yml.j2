@@ -1,0 +1,17 @@
+---
+apiVersion: operator.tigera.io/v1
+kind: Installation
+metadata:
+  name: default
+spec:
+  variant: Calico
+  calicoNetwork:
+    bgp: Disabled
+    nodeAddressAutodetectionV4:
+      interface: "{{ cluster_interface }}"
+    ipPools:
+      - cidr: "{{ pod_cidr }}"
+        encapsulation: VXLAN
+        natOutgoing: Enabled
+        nodeSelector: all()
+        blockSize: 26

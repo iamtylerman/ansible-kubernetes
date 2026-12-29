@@ -1,0 +1,15 @@
+---
+all:
+  children:
+    kubernetes:
+      children:
+        control_plane:
+          hosts:
+            cp01:
+              ansible_host: 192.0.2.10
+        workers:
+          hosts:
+            worker01:
+              ansible_host: 192.0.2.11
+            worker02:
+              ansible_host: 192.0.2.12

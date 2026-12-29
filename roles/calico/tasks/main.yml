@@ -1,0 +1,84 @@
+---
+- name: Validate Calico version
+  ansible.builtin.assert:
+    that:
+      - calico_version is match('^v[0-9]+\.[0-9]+\.[0-9]+$')
+    fail_msg: A valid Calico release version is required
+- name: Create Calico manifest directory
+  ansible.builtin.file:
+    path: /etc/kubernetes/manifests-extra/calico
+    state: directory
+    mode: "0755"
+- name: Download Calico v3 CRDs
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/projectcalico/calico/{{ calico_version }}/manifests/v3_projectcalico_org-v1beta1.yaml
+    dest: /etc/kubernetes/manifests-extra/calico/v3_projectcalico_org-v1beta1.yaml
+    mode: "0644"
+    checksum: sha256:{{ calico_crds_sha256 }}
+- name: Check whether Tigera operator already exists
+  ansible.builtin.command:
+    cmd: kubectl --kubeconfig=/etc/kubernetes/admin.conf -n tigera-operator get deployment tigera-operator --ignore-not-found -o name
+  register: calico_operator_existing
+  changed_when: false
+- name: Install Calico v3 CRDs
+  ansible.builtin.command: >-
+    kubectl --kubeconfig=/etc/kubernetes/admin.conf apply --server-side
+    -f
+    /etc/kubernetes/manifests-extra/calico/v3_projectcalico_org-v1beta1.yaml
+  when:
+    - calico_operator_existing.stdout | trim | length == 0
+  changed_when: "'unchanged' not in calico_crds.stdout"
+  register: calico_crds
+- name: Download Tigera operator manifest
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/projectcalico/calico/{{ calico_version }}/manifests/tigera-operator.yaml
+    dest: /etc/kubernetes/manifests-extra/calico/tigera-operator.yaml
+    mode: "0644"
+    checksum: sha256:{{ calico_operator_sha256 }}
+- name: Install Tigera operator
+  ansible.builtin.command:
+    cmd: kubectl --kubeconfig=/etc/kubernetes/admin.conf apply --server-side -f /etc/kubernetes/manifests-extra/calico/tigera-operator.yaml
+  register: calico_tigera_install
+  changed_when: "'created' in calico_tigera_install.stdout or 'configured' in calico_tigera_install.stdout"
+- name: Wait for operator to create installation CRD
+  ansible.builtin.command: kubectl --kubeconfig=/etc/kubernetes/admin.conf wait --for=create crd/installations.operator.tigera.io --timeout=300s
+  changed_when: false
+- name: Wait for Calico installation CRD
+  ansible.builtin.command:
+    cmd: kubectl --kubeconfig=/etc/kubernetes/admin.conf wait --for=condition=Established crd/installations.operator.tigera.io --timeout=300s
+  changed_when: false
+- name: Wait for Tigera operator deployment
+  ansible.builtin.command:
+    cmd: kubectl --kubeconfig=/etc/kubernetes/admin.conf rollout status deployment/tigera-operator -n tigera-operator --timeout=300s
+  changed_when: false
+- name: Generate Calico installation configuration
+  ansible.builtin.template:
+    src: installation.yml.j2
+    dest: /etc/kubernetes/manifests-extra/calico/installation.yml
+    mode: "0644"
+- name: Apply Calico installation configuration
+  ansible.builtin.command:
+    cmd: kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f /etc/kubernetes/manifests-extra/calico/installation.yml
+  register: calico_install
+  changed_when: "'created' in calico_install.stdout or 'configured' in calico_install.stdout"
+- name: Wait for Calico daemonset to exist
+  ansible.builtin.command:
+    cmd: kubectl --kubeconfig=/etc/kubernetes/admin.conf get daemonset calico-node -n calico-system
+  register: calico_daemonset
+  until: calico_daemonset.rc == 0
+  retries: 60
+  delay: 10
+  changed_when: false
+- name: Wait for Calico daemonset readiness
+  ansible.builtin.command:
+    cmd: kubectl --kubeconfig=/etc/kubernetes/admin.conf rollout status daemonset/calico-node -n calico-system --timeout=600s
+  changed_when: false
+- name: Wait for all Kubernetes nodes to become Ready
+  ansible.builtin.command:
+    cmd: kubectl --kubeconfig=/etc/kubernetes/admin.conf wait --for=condition=Ready node/{{ item }} --timeout=600s
+  loop: "{{ groups['kubernetes'] }}"
+  changed_when: false
+- name: Wait for CoreDNS deployment
+  ansible.builtin.command:
+    cmd: kubectl --kubeconfig=/etc/kubernetes/admin.conf rollout status deployment/coredns -n kube-system --timeout=300s
+  changed_when: false

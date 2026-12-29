@@ -1,0 +1,22 @@
+---
+- name: Confirm the API reports readiness
+  ansible.builtin.command: kubectl --kubeconfig=/etc/kubernetes/admin.conf get --raw=/readyz
+  register: validation_api
+  changed_when: false
+  failed_when: validation_api.rc != 0 or validation_api.stdout | trim != 'ok'
+
+- name: Wait for each expected node
+  ansible.builtin.command: >-
+    kubectl --kubeconfig=/etc/kubernetes/admin.conf wait
+    --for=condition=Ready node/{{ item }} --timeout=180s
+  loop: "{{ groups.kubernetes }}"
+  changed_when: false
+
+- name: Check DNS and networking rollouts
+  ansible.builtin.command: >-
+    kubectl --kubeconfig=/etc/kubernetes/admin.conf rollout status
+    {{ item }} --timeout=180s
+  loop:
+    - deployment/coredns -n kube-system
+    - daemonset/calico-node -n calico-system
+  changed_when: false

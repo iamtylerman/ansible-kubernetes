@@ -1,0 +1,27 @@
+---
+- name: Inspect the kubelet configuration without following links
+  ansible.builtin.stat:
+    path: /var/lib/kubelet/config.yaml
+    follow: false
+  register: hardening_config
+
+- name: Require a regular file owned by root
+  ansible.builtin.assert:
+    that:
+      - hardening_config.stat.isreg | default(false)
+      - hardening_config.stat.uid == 0
+      - hardening_config.stat.gid == 0
+
+- name: Restrict access to the kubelet configuration
+  ansible.builtin.file:
+    path: /var/lib/kubelet/config.yaml
+    state: file
+    mode: "0600"
+
+- name: Refresh service states
+  ansible.builtin.service_facts:
+
+- name: Confirm the kubelet is still active
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services['kubelet.service'].state == 'running'

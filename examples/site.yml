@@ -1,0 +1,33 @@
+---
+# Documentation networks only. Copy this file outside Git before editing.
+site_enabled: false
+expected_os: Ubuntu
+expected_os_version: "26.04"
+expected_architecture: aarch64
+cluster_interface: eth0
+control_plane_ip: 192.0.2.10
+control_plane_port: 6443
+cluster_lan_cidr: 192.0.2.0/24
+pod_cidr: 198.51.100.0/24
+service_cidr: 203.0.113.0/24
+cluster_dns_domain: cluster.local
+kubernetes_cluster_name: example
+kubernetes_version: "1.36.8"
+kubernetes_minor_version: "1.36"
+kubernetes_package_version: "1.36.8-1.1"
+cri_tools_package_version: "1.36.0-1.1"
+crio_minor_version: "1.36"
+crio_version: "1.36.10"
+crio_package_version: "1.36.10-1.1"
+crio_pause_image: registry.k8s.io/pause:3.10.2
+crio_socket: unix:///var/run/crio/crio.sock
+hold_crio_package: true
+hold_kubernetes_packages: true
+disable_swap: true
+calico_version: v3.33.1
+crio_key_sha256: REPLACE
+kubernetes_key_sha256: REPLACE
+calico_crds_sha256: REPLACE
+calico_operator_sha256: REPLACE
+# Optional chart inputs live on the control-plane host.
+platform_charts: {}
